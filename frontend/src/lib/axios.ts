@@ -17,6 +17,7 @@ const api = axios.create(config);
 let access: string | undefined;
 let accountId: string | undefined;
 let refreshing: Promise<void> | undefined;
+const accountChanged = 'Your account changed in another tab. Copy any unsaved text and sign back in to the original account.';
 
 if (typeof window !== 'undefined') {
   window.addEventListener('storage', (event) => {
@@ -52,7 +53,11 @@ export function setAccess(token?: string, userId?: string) {
 
 function refresh() {
   refreshing ??= sessionPost<{ access: string; user_id: string }>('token/refresh')
-    .then(({ access, user_id }) => setAccess(access, user_id))
+    .then(({ access, user_id }) => {
+      // Cancelling a reload can leave a private form open across a cookie change.
+      if (accountId && accountId !== user_id) throw new Error(accountChanged);
+      setAccess(access, user_id);
+    })
     .catch((error) => {
       if (axios.isAxiosError(error) && error.response?.status === 401) setAccess();
       throw error;
@@ -66,6 +71,9 @@ export async function ensureSession() {
 }
 
 api.interceptors.request.use((request) => {
+  if (accountId && localStorage.getItem('devblogg.session') !== accountId) {
+    throw new Error(accountChanged);
+  }
   Object.assign(request, { accountId });
   if (access) request.headers.Authorization = `Bearer ${access}`;
   return request;
