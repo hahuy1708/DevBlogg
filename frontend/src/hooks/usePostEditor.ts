@@ -92,7 +92,9 @@ export function usePostEditor(id?: string) {
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy || conflict) return;
-    const data = new FormData(event.currentTarget);
+    const source = event.currentTarget;
+    const snapshot = drafts.get(key);
+    const data = new FormData(source);
     setError('');
     setBusy(true);
     try {
@@ -102,7 +104,9 @@ export function usePostEditor(id?: string) {
         tags: String(data.get('tags')).split(',').map(tag => tag.trim()).filter(Boolean),
         content,
       }, post);
-      drafts.delete(key);
+      // Back and Forward may have opened another editor under the same key.
+      if (drafts.get(key) === snapshot) drafts.delete(key);
+      if (form.current !== source) return;
       setDirty(false);
       setSaved(true);
       setPost(result);
@@ -113,11 +117,13 @@ export function usePostEditor(id?: string) {
   }
 
   async function submit() {
-    if (!post || dirty) return;
+    const source = form.current;
+    if (!source || !post || dirty || busy) return;
     setBusy(true);
     setError('');
     try {
       const result = await submitPost(post);
+      if (form.current !== source) return;
       setPost(result);
       router.replace(result.status === 'PUBLISHED' ? '/posts/' + result.slug : '/my-posts');
       router.refresh();
