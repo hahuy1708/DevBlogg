@@ -89,6 +89,15 @@ class PublishingTests(APITestCase):
                                   {'tags': first['tags'], 'content': 'Changed'})
         self.assertEqual(updated['tags'], first['tags'])
 
+    def test_tag_filter_distinguishes_accents(self):
+        for name in ['cafe', 'café']:
+            post = self.create(self.mod, title=name, tags=[name])
+            self.submit(post, self.mod)
+        self.assertEqual(Tag.objects.count(), 2)
+        for name in ['cafe', 'café']:
+            result = self.request_as(None, 'get', 'posts/', {'tag': name})
+            self.assertEqual([post['title'] for post in result['results']], [name])
+
     def test_publish_claim_and_approve(self):
         post = self.submit(self.create())
         self.assertEqual(post['status'], 'PENDING')

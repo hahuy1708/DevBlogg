@@ -18,11 +18,11 @@ const tools = [
 
 function Composer({ id }: { id?: string }) {
   const { profile } = useAccount();
-  const { post, content, setContent, preview, setPreview, dirty, setDirty, busy, error,
+  const { form, recovered, conflict, post, content, setContent, preview, setPreview, dirty, remember, busy, error,
     saved, area, insert, save, submit } = usePostEditor(id);
   if (id && !post) return error ? <p role="alert">{error} <Link href="/my-posts">My posts</Link></p>
     : <p role="status">Opening editor…</p>;
-  if (post?.status === 'IN_REVIEW' || post?.status === 'PENDING') {
+  if (!conflict && (post?.status === 'IN_REVIEW' || post?.status === 'PENDING')) {
     return <p>Editing is paused during review. <Link href="/my-posts">My posts</Link></p>;
   }
   const published = post?.status === 'PUBLISHED';
@@ -35,13 +35,14 @@ function Composer({ id }: { id?: string }) {
       <Link href="/my-posts">My posts</Link>
     </div>
     {rejected && <p className="feedback">Reviewer feedback · {post.rejection_reason}</p>}
-    <form method="post" onSubmit={save} onChange={() => setDirty(true)}>
+    {recovered && !saved && <p role="status">Restored unsaved changes from this tab.</p>}
+    <form ref={form} method="post" onSubmit={save} onChange={() => remember()}>
       <fieldset disabled={busy}>
-        <label>Title<input name="title" required maxLength={200} defaultValue={post?.title}
+        <label>Title<input name="title" required maxLength={200} defaultValue={recovered?.title ?? post?.title}
           placeholder="What did you learn?" /></label>
-        <label>Summary<input name="summary" maxLength={500} defaultValue={post?.summary || ''}
+        <label>Summary<input name="summary" maxLength={500} defaultValue={recovered?.summary ?? post?.summary ?? ''}
           placeholder="A short introduction for the feed" /></label>
-        <label>Tags<input name="tags" defaultValue={post?.tags.join(', ')}
+        <label>Tags<input name="tags" defaultValue={recovered?.tags ?? post?.tags.join(', ')}
           placeholder="django, python, web · up to 8 tags" /></label>
         <div className="toolbar">
           <button type="button" aria-pressed={!preview} onClick={() => setPreview(false)}>Write</button>
@@ -56,7 +57,7 @@ function Composer({ id }: { id?: string }) {
               onChange={event => setContent(event.target.value)} />}
         <div className="actions">
           <span className="meta">{wordCount} words · {dirty ? 'Unsaved' : saved ? 'Saved' : post?.status ?? 'Markdown'}</span>
-          <button type="submit" disabled={!!post && !dirty}>{busy ? 'Saving…' : label}</button>
+          <button type="submit" disabled={conflict || (!!post && !dirty)}>{busy ? 'Saving…' : label}</button>
           {post?.status === 'DRAFT' && <button type="button" className="action"
             disabled={dirty || !content.trim()} onClick={submit}>
             {profile?.role === 'USER' ? 'Submit for review' : 'Publish now'}

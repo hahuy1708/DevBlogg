@@ -3,13 +3,24 @@ import { useRouter } from 'next/navigation';
 import type { WorkspacePost } from '@/lib/types/post';
 import { loadPost, savePost, submitPost } from '@/services/postService';
 import { authError } from '@/services/authService';
+import { useAccount } from '@/components/Account';
+
+type Draft = { title: string; summary: string; tags: string; content: string; version?: number };
+
+// Only used by the mounted client editor. Back/Forward can remove the form
+// before popstate fires. Keep a tab-local copy without persisting private text.
+const drafts = new Map<string, Draft>();
 
 export function usePostEditor(id?: string) {
   const router = useRouter();
+  const { profile } = useAccount();
+  const key = 'devblogg.draft.' + profile?.pk + '.' + (id ?? 'new');
+  const [recovered] = useState(() => drafts.get(key));
+  const form = useRef<HTMLFormElement>(null);
   const [post, setPost] = useState<WorkspacePost>();
-  const [content, setContent] = useState('');
+  const [content, setContent] = useState(recovered?.content ?? '');
   const [preview, setPreview] = useState(false);
-  const [dirty, setDirty] = useState(false);
+  const [dirty, setDirty] = useState(!!recovered);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [saved, setSaved] = useState(false);
@@ -20,12 +31,26 @@ export function usePostEditor(id?: string) {
     let active = true;
     loadPost(id).then(data => {
       if (active) {
-        setContent(data.content);
+        if (!recovered) setContent(data.content);
+        else if (recovered.version !== data.version) {
+          setError('There is a newer version. Copy your recovered writing before reloading.');
+        }
         setPost(data);
       }
     }).catch(e => { if (active) setError(authError(e)); });
     return () => { active = false; };
-  }, [id]);
+  }, [id, recovered]);
+
+  function remember(text = area.current?.value ?? content) {
+    if (!form.current) return;
+    const fields = form.current.elements;
+    const value = (name: string) => (fields.namedItem(name) as HTMLInputElement).value;
+    drafts.set(key, {
+      title: value('title'), summary: value('summary'), tags: value('tags'), content: text,
+      version: recovered && !saved ? recovered.version : post?.version,
+    });
+    setDirty(true);
+  }
 
   useEffect(() => {
     if (!dirty) return;
@@ -35,7 +60,9 @@ export function usePostEditor(id?: string) {
       if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
       const link = event.target instanceof Element && event.target.closest('a[href]');
       if (!link || link.getAttribute('target') === '_blank') return;
-      if (!window.confirm('Discard unsaved changes?')) {
+      if (window.confirm('Discard unsaved changes?')) {
+        drafts.delete(key);
+      } else {
         event.preventDefault();
         event.stopPropagation();
       }
@@ -46,15 +73,16 @@ export function usePostEditor(id?: string) {
       window.removeEventListener('beforeunload', warn);
       document.removeEventListener('click', guardLink, true);
     };
-  }, [dirty]);
+  }, [dirty, key]);
 
   function insert(before: string, after: string, fallback: string) {
     const editor = area.current;
     if (!editor) return;
     const { selectionStart: start, selectionEnd: end } = editor;
     const selected = content.slice(start, end) || fallback;
-    setContent(content.slice(0, start) + before + selected + after + content.slice(end));
-    setDirty(true);
+    const text = content.slice(0, start) + before + selected + after + content.slice(end);
+    setContent(text);
+    remember(text);
     requestAnimationFrame(() => {
       editor.focus();
       editor.setSelectionRange(start + before.length, start + before.length + selected.length);
@@ -63,6 +91,7 @@ export function usePostEditor(id?: string) {
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (busy || conflict) return;
     const data = new FormData(event.currentTarget);
     setError('');
     setBusy(true);
@@ -73,13 +102,14 @@ export function usePostEditor(id?: string) {
         tags: String(data.get('tags')).split(',').map(tag => tag.trim()).filter(Boolean),
         content,
       }, post);
+      drafts.delete(key);
       setDirty(false);
       setSaved(true);
       setPost(result);
-      if (result.status === 'PENDING') router.replace('/my-posts');
-      else if (!post) router.replace('/write/' + result.id);
+      if (result.status === 'PENDING') return router.replace('/my-posts');
+      if (!post) return router.replace('/write/' + result.id);
     } catch (e) { setError(authError(e)); }
-    finally { setBusy(false); }
+    setBusy(false);
   }
 
   async function submit() {
@@ -91,10 +121,13 @@ export function usePostEditor(id?: string) {
       setPost(result);
       router.replace(result.status === 'PUBLISHED' ? '/posts/' + result.slug : '/my-posts');
       router.refresh();
-    } catch (e) { setError(authError(e)); }
-    finally { setBusy(false); }
+    } catch (e) {
+      setError(authError(e));
+      setBusy(false);
+    }
   }
 
-  return { post, content, setContent, preview, setPreview, dirty, setDirty, busy, error,
+  const conflict = !!recovered && recovered.version !== post?.version && !saved;
+  return { form, recovered, conflict, post, content, setContent, preview, setPreview, dirty, remember, busy, error,
     saved, area, insert, save, submit };
 }
