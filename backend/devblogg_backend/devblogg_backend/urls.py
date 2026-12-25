@@ -42,6 +42,7 @@ urlpatterns = [
     path('api/auth/google/', auth.GoogleLogin.as_view(), name='google_login'),
     path('api/auth/github/', auth.GitHubLogin.as_view(), name='github_login'),
     path('api/moderation/users/<uuid:user_id>/ban/', BanUserView.as_view(), name='ban_user'),
+    path('api/', include('devblogg_core.urls')),
 
     path('api/schema/', SpectacularAPIView.as_view(), name='schema'),
     path('api/docs/', SpectacularSwaggerView.as_view(url_name='schema'), name='swagger-ui'),

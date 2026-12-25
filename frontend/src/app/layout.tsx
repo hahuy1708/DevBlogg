@@ -1,7 +1,7 @@
 // src/app/layout.tsx
 import type { Metadata } from 'next';
-import Link from 'next/link';
 import './globals.css';
+import './publishing.css';
 
 export const metadata: Metadata = {
   title: 'DevBlogg',
@@ -15,13 +15,7 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en">
-      <body>
-        <header className="masthead">
-          <Link href="/" className="brand"><span aria-hidden="true">/</span> DevBlogg</Link>
-          <span className="tagline">Developer community</span>
-        </header>
-        <main>{children}</main>
-      </body>
+      <body>{children}</body>
     </html>
   );
 }

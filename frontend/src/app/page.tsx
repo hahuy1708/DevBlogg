@@ -1,58 +1,50 @@
-'use client';
-
 import Link from 'next/link';
-import { useProfile } from '@/hooks/useProfile';
+import { ArrowRight, Layers, SquarePen } from 'lucide-react';
+import { feed } from '@/services/publicPosts';
+import { Byline, Tags } from '@/components/posts/Byline';
 
-export default function HomePage() {
-  const { profile, busy, notice, error, save, ban, logout } = useProfile();
-  if (profile === undefined) return <p role="status">Loading account…</p>;
-  if (!profile) return (
-    <section className="panel">
-      <h1>Welcome to DevBlogg</h1>
-      <p>Sign in to manage your developer profile.</p>
-      {error && <p role="alert">{error}</p>}
-      <Link className="primary" href="/login">Sign in</Link>
-      <footer><Link href="/register">Create an account</Link></footer>
-    </section>
-  );
+type Query = { page?: string; tag?: string };
 
-  return (
-    <section className="panel">
-      <div className="flex items-center gap-4">
-        <div className="avatar" style={profile.avatar_url
-          ? { backgroundImage: `url(${JSON.stringify(profile.avatar_url)})` } : undefined}>
-          {!profile.avatar_url && profile.avatar_initials}
-        </div>
-        <div className="min-w-0 wrap-anywhere">
-          <h1>{profile.display_name || profile.username}</h1>
-          <p>{profile.email}</p>
-        </div>
+export default async function Home({ searchParams }: { searchParams: Promise<Query> }) {
+  const query = await searchParams;
+  const tag = typeof query.tag === 'string' ? query.tag.trim() : '';
+  const page = Math.max(1, Number.parseInt(query.page || '1', 10) || 1);
+  const posts = await feed(page, tag).catch(() => undefined);
+  const href = (n: number) => '/?' + new URLSearchParams({ tag, page: String(n) });
+  return <section className="publication">
+    <div className="cover">
+      <div>
+        <span className="kicker">Community journal</span>
+        <h1>Developer notes</h1>
+        <p>Practical guides, experiments and lessons from the people building software.</p>
       </div>
-      <p className="meta">@{profile.username} · {profile.role}</p>
-      <form method="post" onSubmit={save}>
-        <label>Display name<input name="display_name" maxLength={100} defaultValue={profile.display_name} /></label>
-        <label>Avatar URL<input name="avatar_url" type="url" maxLength={1024} defaultValue={profile.avatar_url ?? ''} placeholder="https://" /></label>
-        <label>Bio<textarea name="bio" rows={3} maxLength={500} defaultValue={profile.bio} /></label>
-        {error && <p role="alert">{error}</p>}
-        {notice && <p role="status">{notice}</p>}
-        <div className="flex gap-3">
-          <button className="primary" disabled={busy}>Save profile</button>
-          <button type="button" disabled={busy} onClick={logout}>Sign out</button>
+      <div className="cover-art" aria-hidden="true"><Layers strokeWidth={1.1} /><span>&lt;/&gt;</span></div>
+    </div>
+    <div className="heading-row">
+      <h2>{tag ? '#' + tag : 'Latest posts'}</h2>
+      {tag && <Link href="/">Clear filter</Link>}
+    </div>
+    {posts === undefined ? <p role="alert">The feed is unavailable. <Link href="/">Try again</Link></p>
+      : !posts?.results.length ? <div className="empty">
+        <SquarePen size={28} />
+        <h3>{tag || page > 1 ? 'No posts here' : 'No published posts yet'}</h3>
+        {tag || page > 1 ? <Link href="/">See all posts</Link> :
+          <Link href="/write">Write the first article <ArrowRight size={16} /></Link>}
+      </div>
+      : <>
+        <div className="stories">
+          {posts.results.map(post => <article key={post.id} className="story">
+            <Byline post={post} />
+            <h3><Link href={'/posts/' + post.slug}>{post.title}</Link></h3>
+            {post.summary && <p>{post.summary}</p>}
+            <Tags tags={post.tags} />
+          </article>)}
         </div>
-      </form>
-      {profile.role === 'ADMIN' && (
-        <details className="mt-6">
-          <summary>Account moderation</summary>
-          <form method="post" onSubmit={ban} className="mt-4">
-            <label>User ID
-              <input name="id" required title="Enter a UUID in 8-4-4-4-12 format"
-                pattern="[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}" />
-            </label>
-            <label>Reason<input name="reason" required maxLength={500} /></label>
-            <button disabled={busy}>Ban account</button>
-          </form>
-        </details>
-      )}
-    </section>
-  );
+        <nav className="pager" aria-label="Feed pages">
+          {posts.previous && <Link href={href(page - 1)}>Previous</Link>}
+          <span>Page {page}</span>
+          {posts.next && <Link href={href(page + 1)}>Next</Link>}
+        </nav>
+      </>}
+  </section>;
 }
