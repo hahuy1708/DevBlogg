@@ -121,8 +121,8 @@ SITE_ID = env.int('SITE_ID', default=1)
 # - ModelBackend: default Django admin authentication
 # - allauth: email/login flows and social authentication
 AUTHENTICATION_BACKENDS = (
-    'django.contrib.auth.backends.ModelBackend',
-    'allauth.account.auth_backends.AuthenticationBackend',
+    'devblogg_auth.authentication.PasswordBackend',
+    'devblogg_auth.authentication.AccountBackend',
 )
 
 
@@ -274,6 +274,7 @@ REST_AUTH = {
     'REGISTER_SERIALIZER': 'devblogg_auth.serializers.SignupSerializer',
     'PASSWORD_RESET_SERIALIZER': 'devblogg_auth.serializers.ResetSerializer',
     'PASSWORD_RESET_CONFIRM_SERIALIZER': 'devblogg_auth.serializers.ResetConfirmSerializer',
+    'PASSWORD_CHANGE_SERIALIZER': 'devblogg_auth.serializers.ChangeSerializer',
     'JWT_AUTH_REFRESH_COOKIE': 'devblogg_refresh',
     'JWT_AUTH_REFRESH_COOKIE_PATH': '/api/auth/',
     'JWT_AUTH_HTTPONLY': True,

@@ -12,4 +12,4 @@ export type Profile = {
 };
 
 export type ProfileChanges = Pick<Profile, 'display_name' | 'bio' | 'avatar_url'>;
-export type AuthMode = 'login' | 'register' | 'forgot' | 'reset';
+export type AuthMode = 'login' | 'register' | 'forgot' | 'reset' | 'verify';

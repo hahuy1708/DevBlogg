@@ -21,7 +21,7 @@ class User(AbstractUser, BaseModel):
     
     bio = models.TextField(max_length=500, blank=True, default='')
     
-    # Avatar logic sinh tự động sẽ nằm ở Service, trường này chỉ lưu URL
+    # The client displays avatar_initials when no custom URL is set.
     avatar_url = models.URLField(max_length=1024, blank=True, null=True)
 
     role = models.CharField(

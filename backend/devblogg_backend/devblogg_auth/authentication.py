@@ -1,10 +1,28 @@
+from urllib.parse import urlencode
+
 from allauth.account.adapter import DefaultAccountAdapter
+from allauth.account.auth_backends import AuthenticationBackend
 from allauth.socialaccount.adapter import DefaultSocialAccountAdapter
+from django.conf import settings
+from django.contrib.auth.backends import ModelBackend
 from drf_spectacular.contrib.rest_framework_simplejwt import SimpleJWTScheme
 from rest_framework.exceptions import AuthenticationFailed, ValidationError
 from rest_framework_simplejwt.authentication import JWTAuthentication
 
 from .models import User
+
+
+class BanCheck:
+    def user_can_authenticate(self, user):
+        return not user.is_banned and super().user_can_authenticate(user)
+
+
+class PasswordBackend(BanCheck, ModelBackend):
+    pass
+
+
+class AccountBackend(BanCheck, AuthenticationBackend):
+    pass
 
 
 def require_enabled(user):
@@ -24,6 +42,10 @@ class AccountScheme(SimpleJWTScheme):
 
 
 class AccountAdapter(DefaultAccountAdapter):
+    def get_email_confirmation_url(self, request, emailconfirmation):
+        query = urlencode({'key': emailconfirmation.key})
+        return f"{settings.FRONTEND_URL}/verify-email?{query}"
+
     def login(self, request, user):
         # allauth completes signup internally. Only dj-rest-auth issues API credentials.
         if request.path.startswith('/api/auth/'):

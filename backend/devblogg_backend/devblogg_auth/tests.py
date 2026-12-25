@@ -5,10 +5,14 @@ import re
 from allauth.socialaccount.models import SocialAccount
 from django.conf import settings
 from django.core import mail
+from django.test import override_settings
+from rest_framework.exceptions import PermissionDenied
 from rest_framework.test import APIClient, APITestCase
 
 from devblogg_core.models import ModerationAction, ModerationLog, Post, PostStatus
+from devblogg_core.services import ban_user
 from .models import User, UserRole
+from .serializers import AccountPasswordForm
 
 
 PASSWORD = 'Example-Pass-4567!'
@@ -69,6 +73,7 @@ class AccountTests(APITestCase):
             response = self.post('token/refresh')
             self.assertEqual(response.status_code, 200)
             self.assertNotIn('refresh', response.data)
+            self.assertEqual(response.data['user_id'], str(User.objects.get().pk))
             tokens.append(response.cookies[COOKIE].value)
         self.assertEqual(len(set(tokens)), 3)
         self.assertEqual(self.post('logout').status_code, 204)
@@ -102,6 +107,16 @@ class AccountTests(APITestCase):
         self.assertEqual(self.post('token/refresh').status_code, 401)
         self.client.credentials()
         self.assertEqual(self.post('password/reset/confirm', body).status_code, 400)
+        self.assertEqual(self.login(password).status_code, 200)
+
+    def test_change_requires_old_password_and_revokes_existing_session(self):
+        self.bearer(self.register())
+        password = 'Another!!password123'
+        body = {'new_password1': password, 'new_password2': password}
+        self.assertEqual(self.post('password/change', body).status_code, 400)
+        self.assertEqual(self.post('password/change', {**body, 'old_password': PASSWORD}).status_code, 200)
+        self.assertEqual(self.client.get('/api/auth/user/').status_code, 401)
+        self.assertEqual(self.post('token/refresh').status_code, 401)
         self.assertEqual(self.login(password).status_code, 200)
 
     def test_ban_permissions_audit_and_published_posts(self):
@@ -139,7 +154,49 @@ class AccountTests(APITestCase):
         User.objects.update(is_banned=True)
         self.assertEqual(self.client.get('/api/auth/user/').status_code, 401)
         self.assertEqual(self.post('token/refresh').status_code, 401)
-        self.assertIn(self.login().status_code, (401, 403))
+        self.assertEqual(self.login().status_code, 400)
+
+    @override_settings(ACCOUNT_EMAIL_VERIFICATION='mandatory')
+    def test_email_confirmation(self):
+        response = self.register()
+        self.assertEqual(response.status_code, 201)
+        self.assertNotIn('access', response.data)
+        self.assertNotIn(COOKIE, response.cookies)
+        self.assertEqual(self.login().status_code, 400)
+        link = re.search(r'http\S+/verify-email\?\S+', mail.outbox[-1].body).group()
+        key = parse_qs(urlsplit(link).query)['key'][0]
+        self.assertEqual(self.post('registration/verify-email', {'key': key}).status_code, 200)
+        self.assertEqual(self.login().status_code, 200)
+
+    def test_ban_survives_pending_password_update(self):
+        author = User.objects.create_user('writer', EMAIL, PASSWORD)
+        admin = User.objects.create_superuser('admin', 'admin@example.org', PASSWORD)
+        password = 'New-writer-password-314!'
+        form = AccountPasswordForm(author, {'new_password1': password, 'new_password2': password})
+        self.assertTrue(form.is_valid())
+        ban_user(actor=admin, user_id=author.pk, reason='spam')
+        form.save()
+        author.refresh_from_db()
+        self.assertTrue(author.is_banned)
+        self.assertFalse(author.is_active)
+
+    def test_banned_admin_cannot_reuse_session_or_stale_authority(self):
+        admin = User.objects.create_superuser('admin', 'admin@example.org', PASSWORD)
+        target = User.objects.create_user('writer', EMAIL, PASSWORD)
+        credentials = {'email': admin.email, 'password': PASSWORD}
+        self.assertTrue(self.client.login(**credentials))
+        User.objects.filter(pk=admin.pk).update(is_banned=True)
+        self.assertEqual(self.client.get('/admin/').status_code, 302)
+        self.assertFalse(self.client.login(**credentials))
+        with self.assertRaises(PermissionDenied):
+            ban_user(actor=admin, user_id=target.pk, reason='stale')
+        self.assertFalse(ModerationLog.objects.exists())
+
+    def test_oauth_different_local_origin(self):
+        response = self.client.post('/api/auth/oauth/google/start/',
+                                    HTTP_ORIGIN='http://127.0.0.1:3000')
+        self.assertEqual(response.data, {'continue_at': settings.FRONTEND_URL + '/login'})
+        self.assertNotIn('oauth', self.client.session)
 
     def oauth(self, provider, email, uid):
         start = self.post(f'oauth/{provider}/start')

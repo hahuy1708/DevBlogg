@@ -2,12 +2,12 @@ import axios from 'axios';
 import api, { ensureSession, sessionPost, setAccess } from '@/lib/axios';
 import type { Profile, ProfileChanges, Provider } from '@/lib/types/auth';
 
-type Credentials = { access?: string; detail?: string };
+type Credentials = { access?: string; detail?: string; user: Profile };
 
 async function signIn(path: string, body: object) {
   const result = await sessionPost<Credentials>(path, body);
   if (!result.access) return result.detail || 'Check your email to continue.';
-  setAccess(result.access);
+  setAccess(result.access, result.user.pk);
 }
 
 export const login = (email: string, password: string) => signIn('login', { email, password });
@@ -17,9 +17,20 @@ export function register(email: string, username: string, password1: string, pas
 }
 
 export async function startOAuth(provider: Provider) {
-  const { url } = await sessionPost<{ url: string }>(`oauth/${provider}/start`);
+  const start = await sessionPost<{ url: string } | { continue_at: string }>(`oauth/${provider}/start`);
+  if ('continue_at' in start) {
+    window.location.replace(start.continue_at);
+    return;
+  }
   sessionStorage.setItem('oauth_provider', provider);
-  window.location.assign(url);
+  window.location.assign(start.url);
+}
+
+export async function verifyEmail() {
+  const key = new URLSearchParams(window.location.search).get('key');
+  if (!key) throw new Error('Invalid verification link.');
+  await sessionPost('registration/verify-email', { key });
+  return 'Email verified. You can now sign in.';
 }
 
 export async function completeOAuth(code: string | null, state: string | null) {

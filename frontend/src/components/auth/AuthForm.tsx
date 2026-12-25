@@ -9,6 +9,7 @@ const copy = {
   register: ['Create an account', 'Set up your developer profile.', 'Create account'],
   forgot: ['Forgot password?', 'Enter your email to receive a reset link.', 'Send reset link'],
   reset: ['Reset password', 'Choose a new password for your account.', 'Save password'],
+  verify: ['Verify email', 'Confirm this email address to complete registration.', 'Verify email'],
 };
 
 export default function AuthForm({ mode }: { mode: AuthMode }) {
@@ -31,8 +32,8 @@ export default function AuthForm({ mode }: { mode: AuthMode }) {
       )}
       <form onSubmit={submit}>
         {mode === 'register' && <label>Username<input name="username" required autoComplete="username" maxLength={150} /></label>}
-        {mode !== 'reset' && <label>Email<input name="email" required type="email" autoComplete="email" /></label>}
-        {mode !== 'forgot' && <label>Password
+        {(showSocial || mode === 'forgot') && <label>Email<input name="email" required type="email" autoComplete="email" /></label>}
+        {(showSocial || newPassword) && <label>Password
           <input name="password" required type="password" autoComplete={newPassword ? 'new-password' : 'current-password'} />
         </label>}
         {newPassword && <label>Confirm password<input name="confirm" type="password" required autoComplete="new-password" /></label>}

@@ -94,6 +94,8 @@ class OAuthStart(SessionEndpoint, APIView):
     def post(self, request, provider):
         if provider not in PROVIDERS:
             raise NotFound()
+        if request.headers.get('Origin', settings.FRONTEND_URL) != settings.FRONTEND_URL:
+            return Response({'continue_at': f'{settings.FRONTEND_URL}/login'})
         config = settings.SOCIALACCOUNT_PROVIDERS[provider]
         if not config['APP']['client_id'] or not config['APP']['secret']:
             raise ValidationError("Sign-in provider is not configured.")

@@ -37,6 +37,7 @@ export function useAuthForm(mode: AuthMode) {
         case 'register': return auth.register(email, username, password, confirm);
         case 'forgot': return auth.requestReset(email);
         case 'reset': return auth.resetPassword(password, confirm);
+        case 'verify': return auth.verifyEmail();
       }
     });
   }

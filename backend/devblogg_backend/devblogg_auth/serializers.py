@@ -1,13 +1,18 @@
 from urllib.parse import urlencode
 
 from django.conf import settings
+from django.contrib.auth.forms import SetPasswordForm
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.core.validators import URLValidator
+from django.db import transaction
 from dj_rest_auth.registration.serializers import RegisterSerializer, SocialLoginSerializer
-from dj_rest_auth.serializers import PasswordResetSerializer, PasswordResetConfirmSerializer
+from dj_rest_auth.serializers import (
+    PasswordChangeSerializer, PasswordResetSerializer, PasswordResetConfirmSerializer,
+)
 from rest_framework import serializers
 from rest_framework_simplejwt.exceptions import InvalidToken
 from rest_framework_simplejwt.serializers import TokenRefreshSerializer
+from rest_framework_simplejwt.token_blacklist.models import OutstandingToken
 
 from .authentication import AccountAuthentication
 from .models import User
@@ -52,13 +57,16 @@ class OAuthSerializer(SocialLoginSerializer):
 class RefreshSerializer(TokenRefreshSerializer):
     refresh = None
 
+    @transaction.atomic
     def validate(self, attrs):
         raw = self.context['request'].COOKIES.get(settings.REST_AUTH['JWT_AUTH_REFRESH_COOKIE'])
         if not raw:
             raise InvalidToken("Sign in again.")
-        # Apply the access-token account and password checks before rotating.
-        AccountAuthentication().get_user(self.token_class(raw))
-        return super().validate({'refresh': raw})
+        token = self.token_class(raw)
+        # Serialize rotations. SimpleJWT checks the blacklist again inside validate().
+        OutstandingToken.objects.select_for_update().filter(jti=token['jti']).first()
+        user = AccountAuthentication().get_user(token)
+        return {**super().validate({'refresh': raw}), 'user_id': str(user.pk)}
 
 
 def reset_url(request, user, token):
@@ -71,7 +79,21 @@ class ResetSerializer(PasswordResetSerializer):
         return {'url_generator': reset_url}
 
 
+class AccountPasswordForm(SetPasswordForm):
+    def save(self, commit=True):
+        user = super().save(commit=False)
+        if commit:
+            user.save(update_fields=['password', 'updated_at'])
+        return user
+
+
+class ChangeSerializer(PasswordChangeSerializer):
+    set_password_form_class = AccountPasswordForm
+
+
 class ResetConfirmSerializer(PasswordResetConfirmSerializer):
+    set_password_form_class = AccountPasswordForm
+
     def validate(self, attrs):
         try:
             return super().validate(attrs)

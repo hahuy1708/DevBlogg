@@ -8,17 +8,22 @@ from .models import ModerationAction, ModerationLog
 
 @transaction.atomic
 def ban_user(*, actor, user_id, reason):
-    if actor.effective_role != UserRole.ADMIN or actor.is_banned or not actor.is_active:
-        raise PermissionDenied()
     if actor.pk == user_id:
         raise ValidationError("You cannot ban yourself.")
-    try:
-        target = User.objects.select_for_update().get(pk=user_id)
-    except User.DoesNotExist as exc:
-        raise NotFound("Account not found.") from exc
+    # Reciprocal bans must lock both accounts in the same order.
+    accounts = {
+        user.pk: user for user in User.objects.select_for_update()
+        .filter(pk__in=[actor.pk, user_id]).order_by('pk')
+    }
+    actor = accounts.get(actor.pk)
+    if not actor or actor.effective_role != UserRole.ADMIN or actor.is_banned or not actor.is_active:
+        raise PermissionDenied()
+    target = accounts.get(user_id)
+    if not target:
+        raise NotFound("Account not found.")
     if target.is_superuser and not actor.is_superuser:
         raise PermissionDenied("Only a superuser can ban a superuser.")
-    if not target.is_banned:
+    if not target.is_banned or target.is_active:
         target.is_banned = True
         target.is_active = False
         target.banned_at = timezone.now()
