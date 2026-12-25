@@ -1,17 +1,19 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import type { PostInput, WorkspacePost } from '@/lib/types/post';
-import { loadPost, savePost, submitPost } from '@/services/postService';
+import { createPost, loadPost, savePost, submitPost } from '@/services/postService';
 import { authError } from '@/services/authService';
 import { useAccount } from '@/components/Account';
 
 // A recovered /write form can save again before the first POST returns.
 // Serialize its writes and keep the last successful ID/version across retries.
 function createDraftSaver() {
+  let requestId: string;
   let latest: Promise<WorkspacePost | undefined> = Promise.resolve(undefined);
   return (input: PostInput) => {
+    requestId ??= Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join('');
     const previous = latest;
-    const request = previous.then(post => savePost(input, post));
+    const request = previous.then(post => post ? savePost(input, post) : createPost(input, requestId));
     latest = request.catch(() => previous);
     return request;
   };

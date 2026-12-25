@@ -9,7 +9,7 @@ from devblogg_common.permissions import IsModeratorOrAdmin
 from . import publishing
 from .models import ModerationAction, Post, PostStatus
 from .serializers import (
-    ArticleDetailSerializer, ArticleSerializer, PostInputSerializer, PostPatchSerializer,
+    ArticleDetailSerializer, ArticleSerializer, CreatePostSerializer, PostPatchSerializer,
     RejectSerializer, VersionSerializer, WorkspaceSerializer,
 )
 
@@ -32,11 +32,11 @@ class Feed(generics.ListAPIView):
     def get_queryset(self):
         return publishing.published_posts(self.request.query_params.get('tag', '')).defer('content')
 
-    @extend_schema(request=PostInputSerializer, responses={201: WorkspaceSerializer})
+    @extend_schema(request=CreatePostSerializer, responses={200: WorkspaceSerializer, 201: WorkspaceSerializer})
     def post(self, request):
-        data = validated(PostInputSerializer(data=request.data))
-        post = publishing.create_post(request.user, data)
-        return Response(WorkspaceSerializer(post).data, status=status.HTTP_201_CREATED)
+        data = validated(CreatePostSerializer(data=request.data))
+        post, created = publishing.create_post(request.user, data)
+        return Response(WorkspaceSerializer(post).data, status=status.HTTP_201_CREATED if created else status.HTTP_200_OK)
 
 
 class Article(generics.RetrieveAPIView):

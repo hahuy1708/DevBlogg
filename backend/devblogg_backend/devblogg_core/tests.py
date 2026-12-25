@@ -61,6 +61,22 @@ class PublishingTests(APITestCase):
             self.assertEqual(self.request_as(actor, 'get', 'posts/me/drafts/')['count'], 0)
         self.assertEqual(self.request_as(self.writer, 'get', 'posts/me/drafts/')['count'], 1)
 
+    def test_retry_after_lost_creation_response(self):
+        key = str(uuid4())
+        first = self.create(request_id=key)
+        retry = {'request_id': key, 'title': 'New paragraph', 'tags': ['django']}
+        recovered = self.request_as(self.writer, 'post', 'posts/', retry)
+        self.assertEqual(recovered, first)
+        self.assertEqual(Post.objects.count(), 1)
+        other = self.create(self.other, request_id=key)
+        self.assertNotEqual(other['id'], first['id'])
+        path = f"posts/{first['id']}/"
+        self.request_as(self.writer, 'patch', path, {'version': 1, 'content': 'Updated'})
+        self.request_as(self.writer, 'post', 'posts/', retry, 409)
+        self.request_as(self.writer, 'delete', path, expected=204)
+        self.request_as(self.writer, 'post', 'posts/', retry, 409)
+        self.assertEqual(Post.all_objects.count(), 2)
+
     def test_slug_collisions_and_reserved_names(self):
         original = self.create()
         Post.objects.all().delete()

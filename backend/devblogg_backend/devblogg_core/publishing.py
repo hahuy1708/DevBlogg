@@ -1,7 +1,7 @@
 from datetime import timedelta
 from secrets import token_hex
 from unicodedata import normalize
-from uuid import UUID
+from uuid import UUID, uuid5
 
 from django.db import IntegrityError, transaction
 from django.utils import timezone
@@ -103,6 +103,11 @@ def _slug(title):
 def create_post(author, data):
     data = data.copy()
     names = data.pop('tags', [])
+    # Scope retries to the writer. The primary key also covers concurrent
+    # inserts and remains reserved after a soft delete.
+    request_id = data.pop('request_id', None)
+    if request_id:
+        data['id'] = uuid5(author.pk, str(request_id))
     base = _slug(data['title'])
     slug = base
     for _ in range(5):
@@ -111,13 +116,19 @@ def create_post(author, data):
                 post = Post.objects.create(author=author, slug=slug, **data)
             break
         except IntegrityError:
+            if request_id:
+                existing = Post.all_objects.filter(pk=data['id'], author=author).first()
+                if existing:
+                    if existing.is_deleted or existing.version != 1 or existing.status != PostStatus.DRAFT:
+                        raise Conflict()
+                    return existing, False
             if not Post.all_objects.filter(slug=slug).exists():
                 raise
             slug = f'{base}-{token_hex(4)}'
     else:
         raise Conflict('Could not allocate a unique URL. Please retry.')
     _tags(post, names)
-    return post
+    return post, True
 
 
 def _require_content(post):

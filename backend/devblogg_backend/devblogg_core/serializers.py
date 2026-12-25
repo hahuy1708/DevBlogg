@@ -26,6 +26,10 @@ class PostInputSerializer(serializers.Serializer):
         return sorted({field.run_validation(normalize_tag(tag)) for tag in tags})
 
 
+class CreatePostSerializer(PostInputSerializer):
+    request_id = serializers.UUIDField(required=False)
+
+
 class PostPatchSerializer(PostInputSerializer, VersionSerializer):
     def validate(self, attrs):
         if not set(attrs).intersection(('title', 'summary', 'content', 'tags')):

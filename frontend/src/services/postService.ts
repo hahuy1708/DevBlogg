@@ -10,11 +10,14 @@ export async function loadPost(id: string) {
   return (await api.get<WorkspacePost>(`/api/posts/${encodeURIComponent(id)}/`)).data;
 }
 
-export async function savePost(input: PostInput, post?: WorkspacePost) {
-  const response = post
-    ? await api.patch<WorkspacePost>(`/api/posts/${post.id}/`, { ...input, version: post.version })
-    : await api.post<WorkspacePost>('/api/posts/', input);
-  return response.data;
+export async function savePost(input: PostInput, post: WorkspacePost) {
+  return (await api.patch<WorkspacePost>(`/api/posts/${post.id}/`, { ...input, version: post.version })).data;
+}
+
+export async function createPost(input: PostInput, requestId: string) {
+  const response = await api.post<WorkspacePost>('/api/posts/', { ...input, request_id: requestId });
+  // A replay returns the original draft. Apply the latest text with its version.
+  return response.status === 200 ? savePost(input, response.data) : response.data;
 }
 
 export async function removePost(id: string, version: number) {
