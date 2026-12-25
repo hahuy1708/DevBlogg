@@ -1,3 +1,4 @@
+from collections.abc import Mapping
 from secrets import token_urlsafe
 from time import time
 from urllib.parse import urlencode
@@ -8,17 +9,16 @@ from allauth.socialaccount.providers.oauth2.client import OAuth2Error
 from allauth.socialaccount.providers.oauth2.utils import generate_code_challenge
 from django.conf import settings
 from django.db import IntegrityError, transaction
-from django.http import JsonResponse
 from django.middleware.csrf import get_token
 from django.utils.decorators import method_decorator
 from django.views.decorators.cache import never_cache
 from django.views.decorators.csrf import csrf_protect
-from django.views.decorators.http import require_GET
 from dj_rest_auth.jwt_auth import get_refresh_view, set_jwt_refresh_cookie, unset_jwt_cookies
 from dj_rest_auth.registration.views import RegisterView, SocialLoginView
 from dj_rest_auth.views import LoginView
-from drf_spectacular.utils import extend_schema
+from drf_spectacular.utils import extend_schema, extend_schema_view, inline_serializer
 from requests import RequestException
+from rest_framework import serializers
 from rest_framework.exceptions import NotFound, ValidationError
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
@@ -28,13 +28,22 @@ from rest_framework_simplejwt.tokens import RefreshToken
 
 from .authentication import require_enabled
 from .oauth_client import DjRestAuthOAuth2Client
-from .serializers import OAuthSerializer, RefreshSerializer
+from .serializers import OAuthSerializer, ProfileSerializer, RefreshSerializer
 
 
-@never_cache
-@require_GET
-def csrf_token(request):
-    return JsonResponse({'token': get_token(request)})
+class SessionResponseSerializer(serializers.Serializer):
+    access = serializers.CharField()
+    user = ProfileSerializer()
+
+
+class CsrfToken(APIView):
+    authentication_classes = ()
+    permission_classes = (AllowAny,)
+
+    @extend_schema(responses=inline_serializer('Csrf', {'token': serializers.CharField()}))
+    @method_decorator(never_cache)
+    def get(self, request):
+        return Response({'token': get_token(request)})
 
 
 class SessionEndpoint:
@@ -47,12 +56,17 @@ class SessionEndpoint:
         return super().dispatch(request, *args, **kwargs)
 
 
+@extend_schema_view(post=extend_schema(responses=SessionResponseSerializer))
 class Login(SessionEndpoint, LoginView):
     def login(self):
         require_enabled(self.serializer.validated_data['user'])
         super().login()
 
 
+@extend_schema_view(post=extend_schema(responses={201: (
+    inline_serializer('VerificationSent', {'detail': serializers.CharField()})
+    if settings.ACCOUNT_EMAIL_VERIFICATION == 'mandatory' else SessionResponseSerializer
+)}))
 class Signup(SessionEndpoint, RegisterView):
     def create(self, request, *args, **kwargs):
         try:
@@ -114,15 +128,19 @@ class OAuthStart(SessionEndpoint, APIView):
 
 
 class ProviderLogin(SessionEndpoint, SocialLoginView):
+    """Exchange a code and single-use state from the matching provider's start endpoint."""
     serializer_class = OAuthSerializer
     callback_url = CALLBACK_URL
     client_class = DjRestAuthOAuth2Client
 
+    @extend_schema(responses=SessionResponseSerializer)
     def post(self, request, *args, **kwargs):
-        flow = request.session.pop('oauth', None)
-        if (not flow or flow['provider'] != self.adapter_class.provider_id
+        flow = request.session.get('oauth')
+        if (not flow or not isinstance(request.data, Mapping)
+                or flow['provider'] != self.adapter_class.provider_id
                 or flow['state'] != request.data.get('state') or time() >= flow['expires']):
             raise ValidationError("This sign-in request is invalid or expired. Try again.")
+        del request.session['oauth']
         request._request.pkce_verifier = flow['verifier']
         try:
             with transaction.atomic():

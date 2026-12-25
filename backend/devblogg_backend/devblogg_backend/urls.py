@@ -26,7 +26,7 @@ from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView
 urlpatterns = [
     path('admin/', admin.site.urls),
 
-    path('api/auth/csrf/', auth.csrf_token),
+    path('api/auth/csrf/', auth.CsrfToken.as_view()),
     path('api/auth/register/', auth.Signup.as_view(), name='rest_register'),
     path('api/auth/registration/', auth.Signup.as_view()),
     path('api/auth/registration/', include('dj_rest_auth.registration.urls')),

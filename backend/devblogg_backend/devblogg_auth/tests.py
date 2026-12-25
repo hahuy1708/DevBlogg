@@ -2,6 +2,7 @@ from unittest.mock import Mock, patch
 from urllib.parse import parse_qs, urlsplit
 import re
 
+from allauth.account.models import EmailAddress
 from allauth.socialaccount.models import SocialAccount
 from django.conf import settings
 from django.core import mail
@@ -205,7 +206,8 @@ class AccountTests(APITestCase):
         self.assertNotIn('code_verifier', params)
         body = {'code': 'example', 'state': params['state'][0]}
         profile = dict(id=str(uid), login=provider, email=email, name='Test User', verified_email=True)
-        emails = [dict(email=email, verified=True, primary=True)]
+        emails = [dict(email=email, verified=True, primary=True),
+                  dict(email='alias@example.org', verified=False, primary=False)]
 
         def provider_response(method, url, **kwargs):
             data = emails if url.endswith('/user/emails') else profile
@@ -235,6 +237,18 @@ class AccountTests(APITestCase):
         self.assertEqual(SocialAccount.objects.count(), 2)
         self.assertEqual(User.objects.count(), 3)
 
+    def test_recovery_only_uses_registered_email(self):
+        self.assertEqual(self.oauth('github', EMAIL, 1).status_code, 200)
+        alias = 'alias@example.org'
+        self.assertFalse(EmailAddress.objects.filter(email=alias).exists())
+        # Legacy accounts may still have a secondary address from the provider.
+        EmailAddress.objects.create(user=User.objects.get(), email=alias)
+        mail.outbox.clear()
+        self.assertEqual(self.post('password/reset', {'email': alias}).status_code, 200)
+        self.assertEqual(len(mail.outbox), 0)
+        self.assertEqual(self.post('password/reset', {'email': EMAIL}).status_code, 200)
+        self.assertEqual(mail.outbox[0].to, [EMAIL])
+
     def test_oauth_missing_wrong_and_mismatched_state(self):
         start = self.post('oauth/google/start')
         state = parse_qs(urlsplit(start.data['url']).query)['state'][0]
@@ -242,3 +256,12 @@ class AccountTests(APITestCase):
         self.post('oauth/google/start')
         self.assertEqual(self.post('google', {'state': 'bad', 'code': 'demo'}).status_code, 400)
         self.assertEqual(self.post('google', {'access_token': 'bad'}).status_code, 400)
+
+    def test_invalid_callbacks_preserve_latest_oauth_request(self):
+        self.post('oauth/google/start')
+        previous = self.client.session['oauth']['state']
+        self.post('oauth/google/start')
+        active = self.client.session['oauth']['state']
+        self.assertEqual(self.post('google', ['incorrect body']).status_code, 400)
+        self.assertEqual(self.post('google', {'code': 'a', 'state': previous}).status_code, 400)
+        self.assertEqual(self.client.session['oauth']['state'], active)

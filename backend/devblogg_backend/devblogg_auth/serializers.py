@@ -5,6 +5,7 @@ from django.contrib.auth.forms import SetPasswordForm
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.core.validators import URLValidator
 from django.db import transaction
+from dj_rest_auth.forms import AllAuthPasswordResetForm
 from dj_rest_auth.registration.serializers import RegisterSerializer, SocialLoginSerializer
 from dj_rest_auth.serializers import (
     PasswordChangeSerializer, PasswordResetSerializer, PasswordResetConfirmSerializer,
@@ -56,6 +57,8 @@ class OAuthSerializer(SocialLoginSerializer):
 
 class RefreshSerializer(TokenRefreshSerializer):
     refresh = None
+    user_id = serializers.UUIDField(read_only=True)
+    access_expiration = serializers.DateTimeField(read_only=True)
 
     @transaction.atomic
     def validate(self, attrs):
@@ -74,7 +77,17 @@ def reset_url(request, user, token):
     return f"{settings.FRONTEND_URL}/reset-password?{query}"
 
 
+class PrimaryEmailResetForm(AllAuthPasswordResetForm):
+    def clean_email(self):
+        email = super().clean_email()
+        self.users = [user for user in self.users if not user.is_banned
+                      and user.email.casefold() == email.casefold()]
+        return email
+
+
 class ResetSerializer(PasswordResetSerializer):
+    password_reset_form_class = PrimaryEmailResetForm
+
     def get_email_options(self):
         return {'url_generator': reset_url}
 

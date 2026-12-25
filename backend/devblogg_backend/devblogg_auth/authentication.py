@@ -59,11 +59,13 @@ class SocialAdapter(DefaultSocialAccountAdapter):
         if sociallogin.is_existing:
             require_enabled(sociallogin.user)
             return
-        email = sociallogin.user.email
-        if not email or not any(
-            addr.verified and addr.email.lower() == email.lower()
-            for addr in sociallogin.email_addresses
-        ):
+        email = sociallogin.user.email or ''
+        verified = next((addr for addr in sociallogin.email_addresses
+                         if addr.verified and addr.email.lower() == email.lower()), None)
+        if not email or not verified:
             raise ValidationError("A verified provider email is required.")
+        # Do not turn provider aliases into additional recovery addresses.
+        verified.primary = True
+        sociallogin.email_addresses = [verified]
         if User.objects.filter(email__iexact=email).exists():
             raise ValidationError("Use the original sign-in method for this email.")

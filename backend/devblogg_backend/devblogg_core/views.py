@@ -1,3 +1,4 @@
+from drf_spectacular.utils import extend_schema
 from rest_framework import generics, status
 from rest_framework.response import Response
 
@@ -10,6 +11,7 @@ class BanUserView(generics.GenericAPIView):
     permission_classes = [IsAdmin]
     serializer_class = BanSerializer
 
+    @extend_schema(responses={204: None})
     def post(self, request, user_id):
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
