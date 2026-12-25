@@ -120,6 +120,16 @@ class AccountTests(APITestCase):
         self.assertEqual(self.post('token/refresh').status_code, 401)
         self.assertEqual(self.login(password).status_code, 200)
 
+    def test_password_change_accepts_long_registered_passphrase(self):
+        original = PASSWORD * 8
+        updated = 'Changed-' + original
+        self.bearer(self.register(password1=original, password2=original))
+        response = self.post('password/change', {
+            'old_password': original, 'new_password1': updated, 'new_password2': updated,
+        })
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(self.login(updated).status_code, 200)
+
     def test_ban_permissions_audit_and_published_posts(self):
         self.bearer(self.register())
         author = User.objects.get()

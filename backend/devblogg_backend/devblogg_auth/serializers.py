@@ -100,12 +100,18 @@ class AccountPasswordForm(SetPasswordForm):
         return user
 
 
-class ChangeSerializer(PasswordChangeSerializer):
+class NewPasswordFields(serializers.Serializer):
+    # Match registration and login even when the passphrase exceeds 128 characters.
+    new_password1 = serializers.CharField(write_only=True)
+    new_password2 = serializers.CharField(write_only=True)
     set_password_form_class = AccountPasswordForm
 
 
-class ResetConfirmSerializer(PasswordResetConfirmSerializer):
-    set_password_form_class = AccountPasswordForm
+class ChangeSerializer(NewPasswordFields, PasswordChangeSerializer):
+    old_password = serializers.CharField(write_only=True)
+
+
+class ResetConfirmSerializer(NewPasswordFields, PasswordResetConfirmSerializer):
 
     def validate(self, attrs):
         try:
