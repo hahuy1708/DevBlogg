@@ -1,5 +1,11 @@
 import axios from 'axios';
 
+declare module 'axios' {
+  interface AxiosRequestConfig {
+    accountId?: string;
+  }
+}
+
 function apiOrigin() {
   const url = new URL(process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000');
   // Keep the refresh cookie same-site when dev servers use different loopback aliases.
@@ -17,7 +23,7 @@ const api = axios.create(config);
 let access: string | undefined;
 let accountId: string | undefined;
 let refreshing: Promise<void> | undefined;
-const accountChanged = 'Your account changed in another tab. Copy any unsaved text and sign back in to the original account.';
+const accountChanged = 'Your account changed. Copy any unsaved text and sign back in to the original account.';
 
 if (typeof window !== 'undefined') {
   window.addEventListener('storage', (event) => {
@@ -71,10 +77,11 @@ export async function ensureSession() {
 }
 
 api.interceptors.request.use((request) => {
-  if (accountId && localStorage.getItem('devblogg.session') !== accountId) {
+  // A queued write can outlive the original sign-in, even in the same tab.
+  request.accountId ??= accountId;
+  if (request.accountId !== accountId || (accountId && localStorage.getItem('devblogg.session') !== accountId)) {
     throw new Error(accountChanged);
   }
-  Object.assign(request, { accountId });
   if (access) request.headers.Authorization = `Bearer ${access}`;
   return request;
 });

@@ -7,13 +7,13 @@ import { useAccount } from '@/components/Account';
 
 // A recovered /write form can save again before the first POST returns.
 // Serialize its writes and keep the last successful ID/version across retries.
-function createDraftSaver() {
+function createDraftSaver(writerId: string) {
   let requestId: string;
   let latest: Promise<WorkspacePost | undefined> = Promise.resolve(undefined);
   return (input: PostInput) => {
     requestId ??= Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join('');
     const previous = latest;
-    const request = previous.then(post => post ? savePost(input, post) : createPost(input, requestId));
+    const request = previous.then(post => post ? savePost(input, post) : createPost(input, requestId, writerId));
     latest = request.catch(() => previous);
     return request;
   };
@@ -33,7 +33,7 @@ export function usePostEditor(id?: string) {
   const { profile } = useAccount();
   const key = 'devblogg.draft.' + profile?.pk + '.' + (id ?? 'new');
   const [recovered] = useState(() => drafts.get(key));
-  const [saveNew] = useState(() => recovered?.saveNew ?? createDraftSaver());
+  const [saveNew] = useState(() => recovered?.saveNew ?? createDraftSaver(profile?.pk ?? ''));
   const form = useRef<HTMLFormElement>(null);
   const [post, setPost] = useState<WorkspacePost>();
   const [content, setContent] = useState(recovered?.content ?? '');

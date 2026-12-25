@@ -11,11 +11,12 @@ export async function loadPost(id: string) {
 }
 
 export async function savePost(input: PostInput, post: WorkspacePost) {
-  return (await api.patch<WorkspacePost>(`/api/posts/${post.id}/`, { ...input, version: post.version })).data;
+  return (await api.patch<WorkspacePost>(`/api/posts/${post.id}/`,
+    { ...input, version: post.version }, { accountId: post.author_id })).data;
 }
 
-export async function createPost(input: PostInput, requestId: string) {
-  const response = await api.post<WorkspacePost>('/api/posts/', { ...input, request_id: requestId });
+export async function createPost(input: PostInput, requestId: string, accountId: string) {
+  const response = await api.post<WorkspacePost>('/api/posts/', { ...input, request_id: requestId }, { accountId });
   // A replay returns the original draft. Apply the latest text with its version.
   return response.status === 200 ? savePost(input, response.data) : response.data;
 }
@@ -25,7 +26,8 @@ export async function removePost(id: string, version: number) {
 }
 
 export async function submitPost(post: WorkspacePost) {
-  return (await api.post<WorkspacePost>(`/api/posts/${post.id}/publish/`, { version: post.version })).data;
+  return (await api.post<WorkspacePost>(`/api/posts/${post.id}/publish/`,
+    { version: post.version }, { accountId: post.author_id })).data;
 }
 
 export async function reviewPost(post: WorkspacePost, action: ReviewAction, reason?: string) {
