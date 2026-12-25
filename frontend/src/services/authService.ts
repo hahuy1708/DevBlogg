@@ -71,7 +71,7 @@ export async function logout() {
 }
 
 export async function banUser(userId: string, reason: string) {
-  await api.post(`/api/moderation/users/${encodeURIComponent(userId)}/ban/`, { reason });
+  await api.post(`/api/moderation/users/${encodeURIComponent(userId.toLowerCase())}/ban/`, { reason });
 }
 
 export function authError(error: unknown): string {

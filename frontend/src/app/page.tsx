@@ -44,7 +44,10 @@ export default function HomePage() {
         <details className="mt-6">
           <summary>Account moderation</summary>
           <form onSubmit={ban} className="mt-4">
-            <label>User ID<input name="id" required pattern="[0-9a-fA-F-]{36}" /></label>
+            <label>User ID
+              <input name="id" required title="Enter a UUID in 8-4-4-4-12 format"
+                pattern="[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}" />
+            </label>
             <label>Reason<input name="reason" required maxLength={500} /></label>
             <button disabled={busy}>Ban account</button>
           </form>
