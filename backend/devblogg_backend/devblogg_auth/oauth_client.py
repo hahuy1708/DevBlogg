@@ -44,3 +44,6 @@ class DjRestAuthOAuth2Client(OAuth2Client):
             headers=headers,
             basic_auth=basic_auth,
         )
+
+    def get_access_token(self, code):
+        return super().get_access_token(code, pkce_code_verifier=self.request.pkce_verifier)

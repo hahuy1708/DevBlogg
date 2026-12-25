@@ -1,39 +1,55 @@
-// src/app/page.tsx
 'use client';
 
-import { useEffect, useState } from 'react';
-import { useRouter } from 'next/navigation';
+import Link from 'next/link';
+import { useProfile } from '@/hooks/useProfile';
 
 export default function HomePage() {
-  const router = useRouter();
-  const [ready, setReady] = useState(false);
-  const [hasToken, setHasToken] = useState(false);
-
-  useEffect(() => {
-    const token = localStorage.getItem('access_token');
-    setHasToken(Boolean(token));
-    setReady(true);
-    if (!token) router.replace('/login');
-  }, [router]);
-
-  if (!ready) return null;
-  if (!hasToken) return null;
+  const { profile, busy, notice, error, save, ban, logout } = useProfile();
+  if (profile === undefined) return <p role="status">Loading account…</p>;
+  if (!profile) return (
+    <section className="panel">
+      <h1>Welcome to DevBlogg</h1>
+      <p>Sign in to manage your developer profile.</p>
+      {error && <p role="alert">{error}</p>}
+      <Link className="primary" href="/login">Sign in</Link>
+      <footer><Link href="/register">Create an account</Link></footer>
+    </section>
+  );
 
   return (
-    <main className="p-6">
-      <h1 className="text-2xl font-bold">Logged in</h1>
-
-      <p className="mt-2">OAuth login worked. You can now call protected APIs.</p>
-      <button
-        className="mt-4 rounded bg-gray-800 px-4 py-2 text-white"
-        onClick={() => {
-          localStorage.removeItem('access_token');
-          localStorage.removeItem('refresh_token');
-          router.replace('/login');
-        }}
-      >
-        Logout
-      </button>
-    </main>
+    <section className="panel">
+      <div className="flex items-center gap-4">
+        <div className="avatar" style={profile.avatar_url
+          ? { backgroundImage: `url(${JSON.stringify(profile.avatar_url)})` } : undefined}>
+          {!profile.avatar_url && profile.avatar_initials}
+        </div>
+        <div className="min-w-0 wrap-anywhere">
+          <h1>{profile.display_name || profile.username}</h1>
+          <p>{profile.email}</p>
+        </div>
+      </div>
+      <p className="meta">@{profile.username} · {profile.role}</p>
+      <form onSubmit={save}>
+        <label>Display name<input name="display_name" maxLength={100} defaultValue={profile.display_name} /></label>
+        <label>Avatar URL<input name="avatar_url" type="url" maxLength={1024} defaultValue={profile.avatar_url ?? ''} placeholder="https://" /></label>
+        <label>Bio<textarea name="bio" rows={3} maxLength={500} defaultValue={profile.bio} /></label>
+        {error && <p role="alert">{error}</p>}
+        {notice && <p role="status">{notice}</p>}
+        <div className="flex gap-3">
+          <button className="primary" disabled={busy}>Save profile</button>
+          <button type="button" disabled={busy} onClick={logout}>Sign out</button>
+        </div>
+      </form>
+      {profile.role === 'ADMIN' && (
+        <details className="mt-6">
+          <summary>Account moderation</summary>
+          <form onSubmit={ban} className="mt-4">
+            <label>User ID<input name="id" required pattern="[0-9a-fA-F-]{36}" /></label>
+            <label>Reason<input name="reason" required maxLength={500} /></label>
+            <button disabled={busy}>Ban account</button>
+          </form>
+        </details>
+      )}
+    </section>
   );
 }
