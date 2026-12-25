@@ -1,11 +1,26 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
-import type { WorkspacePost } from '@/lib/types/post';
+import type { PostInput, WorkspacePost } from '@/lib/types/post';
 import { loadPost, savePost, submitPost } from '@/services/postService';
 import { authError } from '@/services/authService';
 import { useAccount } from '@/components/Account';
 
-type Draft = { title: string; summary: string; tags: string; content: string; version?: number };
+// A recovered /write form can save again before the first POST returns.
+// Serialize its writes and keep the last successful ID/version across retries.
+function createDraftSaver() {
+  let latest: Promise<WorkspacePost | undefined> = Promise.resolve(undefined);
+  return (input: PostInput) => {
+    const previous = latest;
+    const request = previous.then(post => savePost(input, post));
+    latest = request.catch(() => previous);
+    return request;
+  };
+}
+
+type Draft = {
+  title: string; summary: string; tags: string; content: string; version?: number;
+  saveNew: ReturnType<typeof createDraftSaver>;
+};
 
 // Only used by the mounted client editor. Back/Forward can remove the form
 // before popstate fires. Keep a tab-local copy without persisting private text.
@@ -16,6 +31,7 @@ export function usePostEditor(id?: string) {
   const { profile } = useAccount();
   const key = 'devblogg.draft.' + profile?.pk + '.' + (id ?? 'new');
   const [recovered] = useState(() => drafts.get(key));
+  const [saveNew] = useState(() => recovered?.saveNew ?? createDraftSaver());
   const form = useRef<HTMLFormElement>(null);
   const [post, setPost] = useState<WorkspacePost>();
   const [content, setContent] = useState(recovered?.content ?? '');
@@ -47,7 +63,7 @@ export function usePostEditor(id?: string) {
     const value = (name: string) => (fields.namedItem(name) as HTMLInputElement).value;
     drafts.set(key, {
       title: value('title'), summary: value('summary'), tags: value('tags'), content: text,
-      version: recovered && !saved ? recovered.version : post?.version,
+      version: recovered && !saved ? recovered.version : post?.version, saveNew,
     });
     setDirty(true);
   }
@@ -98,12 +114,13 @@ export function usePostEditor(id?: string) {
     setError('');
     setBusy(true);
     try {
-      const result = await savePost({
+      const input = {
         title: String(data.get('title')).trim(),
         summary: String(data.get('summary')).trim(),
         tags: String(data.get('tags')).split(',').map(tag => tag.trim()).filter(Boolean),
         content,
-      }, post);
+      };
+      const result = await (post ? savePost(input, post) : saveNew(input));
       // Back and Forward may have opened another editor under the same key.
       if (drafts.get(key) === snapshot) drafts.delete(key);
       if (form.current !== source) return;
