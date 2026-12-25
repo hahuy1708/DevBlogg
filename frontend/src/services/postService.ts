@@ -17,7 +17,7 @@ export async function savePost(input: PostInput, post?: WorkspacePost) {
   return response.data;
 }
 
-export async function removePost(id: string, version?: number) {
+export async function removePost(id: string, version: number) {
   await api.delete(`/api/posts/${id}/`, { params: { version } });
 }
 

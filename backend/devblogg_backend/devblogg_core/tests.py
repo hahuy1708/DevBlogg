@@ -1,12 +1,17 @@
+from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
+from threading import Barrier
 from uuid import uuid4
 
+from django.db import connections
 from django.db.models.deletion import ProtectedError
+from django.test import TransactionTestCase, skipUnlessDBFeature
 from django.utils import timezone
 from rest_framework.test import APITestCase
 
 from devblogg_auth.models import User, UserRole
 from .models import Comment, ModerationAction, ModerationLog, Post, PostStatus, Tag
+from .publishing import Conflict, claim_post
 
 
 class PublishingTests(APITestCase):
@@ -72,6 +77,17 @@ class PublishingTests(APITestCase):
         self.request_as(self.writer, 'patch', f"posts/{draft['id']}/", {'tags': ['a,b']}, 400)
         self.request_as(self.writer, 'patch', f"posts/{draft['id']}/", {'status': 3}, 400)
         self.assertEqual(Tag.objects.count(), 2)
+
+    def test_normalized_tags_and_long_slugs_round_trip(self):
+        first = self.create(title='ﬃ' * 200, tags=['İstanbul'])
+        second = self.create(title='ﬃ' * 200)
+        self.assertNotEqual(first['slug'], second['slug'])
+        for post in (first, second):
+            self.assertLessEqual(len(post['slug']), 255)
+        self.assertEqual(first['tags'], ['istanbul'])
+        updated = self.request_as(self.writer, 'patch', f"posts/{first['id']}/",
+                                  {'tags': first['tags'], 'content': 'Changed'})
+        self.assertEqual(updated['tags'], first['tags'])
 
     def test_publish_claim_and_approve(self):
         post = self.submit(self.create())
@@ -161,6 +177,9 @@ class PublishingTests(APITestCase):
         post = self.submit(self.create(self.admin), self.admin)
         path = f"posts/{post['id']}/"
         self.request_as(self.other, 'delete', path, expected=404)
+        before = self.request_as(None, 'get', f"posts/{post['slug']}/")
+        self.request_as(self.admin, 'patch', path, {'content': 'Corrected article'})
+        self.request_as(self.mod, 'delete', path + f"?version={before['version']}", expected=409)
         self.request_as(self.mod, 'delete', path, expected=204)
         self.request_as(None, 'get', f"posts/{post['slug']}/", expected=404)
         self.assertEqual(self.request_as(None, 'get', 'posts/')['count'], 0)
@@ -174,3 +193,30 @@ class PublishingTests(APITestCase):
         self.assertTrue(parent.is_deleted)
         self.assertEqual(Comment.objects.get(), reply)
         self.assertEqual(Comment.all_objects.count(), 2)
+
+
+@skipUnlessDBFeature('has_select_for_update')
+class ConcurrentReviewTests(TransactionTestCase):
+    def test_only_one_moderator_can_claim(self):
+        author = User.objects.create_user('writer', 'writer@example.org')
+        reviewers = [User.objects.create_user(name, f'{name}@example.org', role=UserRole.MODERATOR)
+                     for name in ('anna', 'sam')]
+        post = Post.objects.create(author=author, title='Claim', slug='claim', content='Text',
+                                   status=PostStatus.PENDING)
+        ready = Barrier(2)
+
+        def try_claim(actor):
+            try:
+                ready.wait(timeout=10)
+                return claim_post(actor, post.pk).assigned_moderator_id
+            except Conflict:
+                return None
+            finally:
+                connections.close_all()
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            results = list(pool.map(try_claim, reviewers))
+        post.refresh_from_db()
+        self.assertEqual(results.count(None), 1)
+        self.assertIn(post.assigned_moderator_id, results)
+        self.assertEqual(ModerationLog.objects.get().actor_id, post.assigned_moderator_id)

@@ -32,9 +32,7 @@ function Composer({ id }: { id?: string }) {
   return <section className="publication editor">
     <div className="heading-row">
       <h1>{post ? 'Edit article' : 'New article'}</h1>
-      <Link href="/my-posts" onClick={e => {
-        if (dirty && !window.confirm('Discard unsaved changes?')) e.preventDefault();
-      }}>My posts</Link>
+      <Link href="/my-posts">My posts</Link>
     </div>
     {rejected && <p className="feedback">Reviewer feedback · {post.rejection_reason}</p>}
     <form method="post" onSubmit={save} onChange={() => setDirty(true)}>

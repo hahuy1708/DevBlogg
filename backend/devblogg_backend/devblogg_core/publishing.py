@@ -1,5 +1,6 @@
 from datetime import timedelta
 from secrets import token_hex
+from unicodedata import normalize
 from uuid import UUID
 
 from django.db import IntegrityError, transaction
@@ -21,10 +22,15 @@ class Conflict(APIException):
     default_code = 'post_conflict'
 
 
+def normalize_tag(tag):
+    # Lowercasing capital dotted I adds a combining mark, which is not a word character.
+    return normalize('NFC', tag.lower().replace('i\u0307', 'i'))
+
+
 def published_posts(tag=''):
     posts = Post.objects.filter(status=PostStatus.PUBLISHED)
     if tag:
-        posts = posts.filter(tags__name=tag.lower())
+        posts = posts.filter(tags__name=normalize_tag(tag))
     return posts.select_related('author').prefetch_related('tags').order_by('-published_at', '-id')
 
 
@@ -81,7 +87,8 @@ def _tags(post, names):
 
 
 def _slug(title):
-    base = slugify(title.lower().replace('đ', 'd')) or 'post'
+    # Compatibility characters can transliterate to several ASCII letters.
+    base = slugify(title.lower().replace('đ', 'd'))[:240].rstrip('-_') or 'post'
     if base == 'me':
         return 'post-me'
     # UUID routes address the author's private copy, never a public slug.

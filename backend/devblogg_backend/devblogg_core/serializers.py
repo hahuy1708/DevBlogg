@@ -1,7 +1,7 @@
 from rest_framework import serializers
 
 from .models import Post, PostStatus
-from .publishing import review_expired
+from .publishing import normalize_tag, review_expired
 
 
 class VersionSerializer(serializers.Serializer):
@@ -17,15 +17,13 @@ class PostInputSerializer(serializers.Serializer):
     summary = serializers.CharField(max_length=500, required=False, allow_blank=True)
     content = serializers.CharField(required=False, allow_blank=True, trim_whitespace=False, default='')
     tags = serializers.ListField(
-        child=serializers.RegexField(r'^[\w.+#-]+$', max_length=32),
+        child=serializers.CharField(max_length=64),
         max_length=8, required=False,
     )
 
     def validate_tags(self, tags):
-        names = sorted({tag.lower() for tag in tags})
-        if any(len(name) > 32 for name in names):
-            raise serializers.ValidationError('Use at most 32 characters per tag.')
-        return names
+        field = serializers.RegexField(r'^[\w.+#-]+$', max_length=32)
+        return sorted({field.run_validation(normalize_tag(tag)) for tag in tags})
 
 
 class PostPatchSerializer(PostInputSerializer, VersionSerializer):
@@ -50,7 +48,7 @@ class ArticleSerializer(serializers.ModelSerializer):
 
 class ArticleDetailSerializer(ArticleSerializer):
     class Meta(ArticleSerializer.Meta):
-        fields = ArticleSerializer.Meta.fields + ('content',)
+        fields = ArticleSerializer.Meta.fields + ('content', 'version')
 
 
 class WorkspaceSerializer(ArticleDetailSerializer):
@@ -60,7 +58,7 @@ class WorkspaceSerializer(ArticleDetailSerializer):
 
     class Meta(ArticleSerializer.Meta):
         fields = ArticleDetailSerializer.Meta.fields + (
-            'version', 'status', 'author_id', 'rejection_reason', 'submitted_at',
+            'status', 'author_id', 'rejection_reason', 'submitted_at',
             'assigned_moderator_id', 'reviewer', 'claimed_at', 'review_expired',
         )
         read_only_fields = fields

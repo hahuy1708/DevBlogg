@@ -1,3 +1,4 @@
+import axios from 'axios';
 import { useEffect, useState } from 'react';
 import { authError } from '@/services/authService';
 import { listPosts, removePost, reviewPost } from '@/services/postService';
@@ -15,7 +16,12 @@ export function useWorkspace(kind: 'mine' | 'drafts' | 'queue') {
     let active = true;
     listPosts(kind, page).then(value => {
       if (active) setData(value);
-    }).catch(e => { if (active) setError(authError(e)); });
+    }).catch(e => {
+      if (!active) return;
+      if (page > 1 && axios.isAxiosError(e) && e.response?.status === 404) {
+        setPage(1);
+      } else setError(authError(e));
+    });
     return () => { active = false; };
   }, [kind, page, revision]);
 

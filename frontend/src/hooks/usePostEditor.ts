@@ -30,8 +30,22 @@ export function usePostEditor(id?: string) {
   useEffect(() => {
     if (!dirty) return;
     const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); };
+    // Next links change routes without firing beforeunload.
+    function guardLink(event: MouseEvent) {
+      if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+      const link = event.target instanceof Element && event.target.closest('a[href]');
+      if (!link || link.getAttribute('target') === '_blank') return;
+      if (!window.confirm('Discard unsaved changes?')) {
+        event.preventDefault();
+        event.stopPropagation();
+      }
+    }
     window.addEventListener('beforeunload', warn);
-    return () => window.removeEventListener('beforeunload', warn);
+    document.addEventListener('click', guardLink, true);
+    return () => {
+      window.removeEventListener('beforeunload', warn);
+      document.removeEventListener('click', guardLink, true);
+    };
   }, [dirty]);
 
   function insert(before: string, after: string, fallback: string) {

@@ -5,9 +5,9 @@ import { useState } from 'react';
 import { removePost } from '@/services/postService';
 import { authError } from '@/services/authService';
 import { useAccount } from '@/components/Account';
-import type { Article } from '@/lib/types/post';
+import type { Detail } from '@/lib/types/post';
 
-export default function DeleteArticle({ post }: { post: Article }) {
+export default function DeleteArticle({ post }: { post: Detail }) {
   const { profile } = useAccount();
   const router = useRouter();
   const [error, setError] = useState('');
@@ -15,7 +15,7 @@ export default function DeleteArticle({ post }: { post: Article }) {
   async function remove() {
     if (!window.confirm('Remove “' + post.title + '” from publication?')) return;
     try {
-      await removePost(post.id);
+      await removePost(post.id, post.version);
       router.replace('/');
       router.refresh();
     } catch (e) { setError(authError(e)); }

@@ -65,6 +65,7 @@ function Collection({ kind }: { kind: 'mine' | 'drafts' | 'queue' }) {
         <span className={'badge ' + post.status}>{statusText[post.status]}</span>
         <h3>{post.title}</h3>
         <Byline post={post} />
+        {post.summary && <p>{post.summary}</p>}
         <Tags tags={post.tags} />
         {!queue && post.rejection_reason && <p className="feedback">Feedback · {post.rejection_reason}</p>}
         {queue ? <Review post={post} act={act} busy={busy} /> : <>

@@ -9,10 +9,9 @@ export type Article = {
   published_at: string | null;
   updated_at: string;
 };
-export type Detail = Article & { content: string };
+export type Detail = Article & { content: string; version: number };
 export type WorkspacePost = Detail & {
   status: PostStatus;
-  version: number;
   author_id: string;
   assigned_moderator_id: string | null;
   reviewer: string | null;
