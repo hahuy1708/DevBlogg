@@ -19,6 +19,8 @@ class ModerationAction(models.IntegerChoices):
     REJECT_POST = 2, _('Reject Post')
     BAN_USER = 3, _('Ban User')
     UNBAN_USER = 4, _('Unban User')
+    RELEASE_POST = 5, _('Release Post')
+    DELETE_POST = 6, _('Delete Post')
 
 class ReportReason(models.IntegerChoices):
     SPAM = 0, _('Spam')
@@ -29,13 +31,24 @@ class ReportReason(models.IntegerChoices):
     OTHER = 5, _('Other')
 # --- CONTENT MODULE ---
 
+class Tag(BaseModel):
+    name = models.CharField(max_length=32, unique=True)
+
+    class Meta:
+        db_table = 'tags'
+        ordering = ['name']
+
+    def __str__(self):
+        return self.name
+
+
 class Post(SoftDeleteModel):
     """
     Mapping Rule 2: Content Module
     """
     author = models.ForeignKey(
         settings.AUTH_USER_MODEL, 
-        on_delete=models.CASCADE, 
+        on_delete=models.PROTECT,
         related_name='posts'
     )
     title = models.CharField(max_length=200)
@@ -45,6 +58,10 @@ class Post(SoftDeleteModel):
     
     summary = models.CharField(max_length=500, blank=True, null=True)
     content = models.TextField() # Markdown content
+    tags = models.ManyToManyField(Tag, blank=True, related_name='posts')
+    rejection_reason = models.TextField(blank=True, default='')
+    submitted_at = models.DateTimeField(null=True, blank=True)
+    version = models.PositiveIntegerField(default=1)
     
     status = models.IntegerField(
         choices=PostStatus.choices, 
@@ -68,6 +85,7 @@ class Post(SoftDeleteModel):
         indexes = [
             models.Index(fields=['status', 'published_at']),
             models.Index(fields=['status', 'claimed_at']),
+            models.Index(fields=['status', 'submitted_at']),
             models.Index(fields=['author', 'status']),
         ]
 

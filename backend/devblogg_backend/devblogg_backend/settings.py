@@ -31,7 +31,14 @@ DEBUG = env.bool('DEBUG', default=True)
 ALLOWED_HOSTS = []
 
 # Frontend base URL used by OAuth callback (dev)
-FRONTEND_URL = env('FRONTEND_URL')
+FRONTEND_URL = env('FRONTEND_URL', default='http://localhost:3000').rstrip('/')
+EMAIL_BACKEND = env('EMAIL_BACKEND', default='django.core.mail.backends.smtp.EmailBackend')
+EMAIL_HOST = env('EMAIL_HOST', default='localhost')
+EMAIL_PORT = env.int('EMAIL_PORT', default=25)
+EMAIL_USE_TLS = env.bool('EMAIL_USE_TLS', default=False)
+EMAIL_HOST_USER = env('EMAIL_HOST_USER', default='')
+EMAIL_HOST_PASSWORD = env('EMAIL_HOST_PASSWORD', default='')
+DEFAULT_FROM_EMAIL = env('DEFAULT_FROM_EMAIL', default=EMAIL_HOST_USER or 'webmaster@localhost')
 
 
 # Application definition
@@ -114,8 +121,8 @@ SITE_ID = env.int('SITE_ID', default=1)
 # - ModelBackend: default Django admin authentication
 # - allauth: email/login flows and social authentication
 AUTHENTICATION_BACKENDS = (
-    'django.contrib.auth.backends.ModelBackend',
-    'allauth.account.auth_backends.AuthenticationBackend',
+    'devblogg_auth.authentication.PasswordBackend',
+    'devblogg_auth.authentication.AccountBackend',
 )
 
 
@@ -177,10 +184,9 @@ STATIC_URL = 'static/'
 # --- Django REST Framework ---
 
 REST_FRAMEWORK = {
-    # Use JWT for APIs; keep SessionAuthentication for browsable API + admin convenience.
+    # Django admin uses sessions separately. APIs accept bearer access tokens.
     'DEFAULT_AUTHENTICATION_CLASSES': (
-        'rest_framework_simplejwt.authentication.JWTAuthentication',
-        'rest_framework.authentication.SessionAuthentication',
+        'devblogg_auth.authentication.AccountAuthentication',
     ),
     # Default: anonymous users can read, authenticated users can write.
     'DEFAULT_PERMISSION_CLASSES': (
@@ -238,6 +244,7 @@ LOGGING = {
 # --- SimpleJWT ---
 
 SIMPLE_JWT = {
+    'CHECK_REVOKE_TOKEN': True,
     # Token lifetime
     'ACCESS_TOKEN_LIFETIME': timedelta(
         minutes=env.int('JWT_ACCESS_TOKEN_LIFETIME_MINUTES', default=15)
@@ -261,19 +268,25 @@ REST_AUTH = {
     # Tell dj-rest-auth to use SimpleJWT instead of DRF TokenAuthentication.
     'USE_JWT': True,
 
-    # Cookie-based JWT is optional; keep disabled by default for SPA using Authorization header.
-    # If you want HttpOnly cookies later, set these env vars and enable.
-    'JWT_AUTH_COOKIE': env('JWT_AUTH_COOKIE', default=''),
-    'JWT_AUTH_REFRESH_COOKIE': env('JWT_AUTH_REFRESH_COOKIE', default=''),
-    'JWT_AUTH_HTTPONLY': env.bool('JWT_AUTH_HTTPONLY', default=True),
+    'SESSION_LOGIN': False,
+    'OLD_PASSWORD_FIELD_ENABLED': True,
+    'USER_DETAILS_SERIALIZER': 'devblogg_auth.serializers.ProfileSerializer',
+    'REGISTER_SERIALIZER': 'devblogg_auth.serializers.SignupSerializer',
+    'PASSWORD_RESET_SERIALIZER': 'devblogg_auth.serializers.ResetSerializer',
+    'PASSWORD_RESET_CONFIRM_SERIALIZER': 'devblogg_auth.serializers.ResetConfirmSerializer',
+    'PASSWORD_CHANGE_SERIALIZER': 'devblogg_auth.serializers.ChangeSerializer',
+    'JWT_AUTH_REFRESH_COOKIE': 'devblogg_refresh',
+    'JWT_AUTH_REFRESH_COOKIE_PATH': '/api/auth/',
+    'JWT_AUTH_HTTPONLY': True,
     'JWT_AUTH_SECURE': env.bool('JWT_AUTH_SECURE', default=not DEBUG),
     'JWT_AUTH_SAMESITE': env('JWT_AUTH_SAMESITE', default='Lax'),
 }
 
-CORS_ALLOWED_ORIGINS = [
-    "http://localhost:3000",
-    "http://127.0.0.1:3000",
-]
+CORS_ALLOWED_ORIGINS = [FRONTEND_URL]
+if DEBUG:
+    CORS_ALLOWED_ORIGINS += ['http://localhost:3000', 'http://127.0.0.1:3000']
+CSRF_TRUSTED_ORIGINS = CORS_ALLOWED_ORIGINS
+CSRF_COOKIE_SECURE = SESSION_COOKIE_SECURE = not DEBUG
 
 CORS_ALLOW_HEADERS = [
     "accept",
@@ -294,6 +307,8 @@ CORS_ALLOW_CREDENTIALS = True
 
 # allauth v0.63+ style settings (avoid deprecation warnings)
 ACCOUNT_LOGIN_METHODS = {"email"}
+ACCOUNT_ADAPTER = 'devblogg_auth.authentication.AccountAdapter'
+SOCIALACCOUNT_ADAPTER = 'devblogg_auth.authentication.SocialAdapter'
 ACCOUNT_SIGNUP_FIELDS = [
     'email*',
     'username*',

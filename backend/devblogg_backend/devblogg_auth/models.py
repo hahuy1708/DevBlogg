@@ -17,10 +17,11 @@ class User(AbstractUser, BaseModel):
     - Default Role = USER.
     """
     email = models.EmailField(_('email address'), unique=True)
+    display_name = models.CharField(max_length=100, blank=True, default='')
     
     bio = models.TextField(max_length=500, blank=True, default='')
     
-    # Avatar logic sinh tự động sẽ nằm ở Service, trường này chỉ lưu URL
+    # The client displays avatar_initials when no custom URL is set.
     avatar_url = models.URLField(max_length=1024, blank=True, null=True)
 
     role = models.CharField(
@@ -35,6 +36,17 @@ class User(AbstractUser, BaseModel):
     
     USERNAME_FIELD = 'email'
     REQUIRED_FIELDS = ['username']
+
+    @property
+    def effective_role(self):
+        return UserRole.ADMIN if self.is_superuser else self.role
+
+    @property
+    def avatar_initials(self) -> str:
+        parts = (self.display_name.strip() or self.get_full_name() or self.username).split()
+        if len(parts) > 1:
+            return (parts[0][0] + parts[-1][0]).upper()
+        return parts[0][:2].upper() if parts else '?'
 
     class Meta:
         db_table = 'users'
