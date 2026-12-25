@@ -29,7 +29,7 @@ export default function HomePage() {
         </div>
       </div>
       <p className="meta">@{profile.username} · {profile.role}</p>
-      <form onSubmit={save}>
+      <form method="post" onSubmit={save}>
         <label>Display name<input name="display_name" maxLength={100} defaultValue={profile.display_name} /></label>
         <label>Avatar URL<input name="avatar_url" type="url" maxLength={1024} defaultValue={profile.avatar_url ?? ''} placeholder="https://" /></label>
         <label>Bio<textarea name="bio" rows={3} maxLength={500} defaultValue={profile.bio} /></label>
@@ -43,7 +43,7 @@ export default function HomePage() {
       {profile.role === 'ADMIN' && (
         <details className="mt-6">
           <summary>Account moderation</summary>
-          <form onSubmit={ban} className="mt-4">
+          <form method="post" onSubmit={ban} className="mt-4">
             <label>User ID
               <input name="id" required title="Enter a UUID in 8-4-4-4-12 format"
                 pattern="[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}" />

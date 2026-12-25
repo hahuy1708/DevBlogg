@@ -30,7 +30,7 @@ export default function AuthForm({ mode }: { mode: AuthMode }) {
           <div className="separator">or use email</div>
         </>
       )}
-      <form onSubmit={submit}>
+      <form method="post" onSubmit={submit}>
         {mode === 'register' && <label>Username<input name="username" required autoComplete="username" maxLength={150} /></label>}
         {(showSocial || mode === 'forgot') && <label>Email<input name="email" required type="email" autoComplete="email" /></label>}
         {(showSocial || newPassword) && <label>Password
